@@ -1,0 +1,199 @@
+# ============================================================
+# YobalCo — CI/CD GitHub Actions
+# Déclenché sur push main → beta automatique
+# Déclenché sur tag v* → release
+# ============================================================
+
+name: Deploy YobalCo
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+env:
+  FLUTTER_VERSION: "3.22.0"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  # ============================================================
+  # TESTS BACKEND
+  # ============================================================
+  test-backend:
+    name: Tests Backend Python
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: yobalco_test
+          POSTGRES_USER: yobalco
+          POSTGRES_PASSWORD: yobalco_pass
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 10s
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Install Python deps
+        run: |
+          cd backend
+          uv venv --python ${{ env.PYTHON_VERSION }} .venv
+          uv pip install --python .venv/bin/python -r requirements-ci.txt
+
+      - name: Run tests
+        run: |
+          cd backend
+          source .venv/bin/activate
+          pytest tests/ -v --cov=app --cov-report=xml
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite+aiosqlite:///:memory:
+          JWT_SECRET_KEY: ci-test-secret-key
+          ENCRYPTION_KEY: ci-test-encryption-key-32bytes!
+
+      - uses: codecov/codecov-action@v4
+        with:
+          file: backend/coverage.xml
+
+  # ============================================================
+  # BUILD + DEPLOY ANDROID BETA
+  # ============================================================
+  deploy-android-beta:
+    name: Android Beta (Firebase)
+    runs-on: ubuntu-latest
+    needs: test-backend
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Ruby + Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: mobile
+
+      - name: Decode keystore
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > \
+            mobile/packages/yobalco_client/android/keystore/release.keystore
+
+      - name: Flutter deps
+        run: cd mobile && dart pub global activate melos && melos bootstrap
+
+      - name: Deploy Android Beta
+        working-directory: mobile
+        run: bundle exec fastlane android beta
+        env:
+          ANDROID_KEYSTORE_PATH:   android/keystore/release.keystore
+          KEY_ALIAS:               ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD:            ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD:          ${{ secrets.STORE_PASSWORD }}
+          FIREBASE_APP_ID_ANDROID_STAGING: ${{ secrets.FIREBASE_APP_ID_ANDROID_STAGING }}
+          FIREBASE_SERVICE_ACCOUNT_JSON:   ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          SLACK_WEBHOOK_URL:       ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # ============================================================
+  # BUILD + DEPLOY iOS BETA (macOS uniquement)
+  # ============================================================
+  deploy-ios-beta:
+    name: iOS Beta (TestFlight)
+    runs-on: macos-14           # Apple Silicon
+    needs: test-backend
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Ruby + Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: mobile
+
+      - name: Flutter deps
+        run: cd mobile && dart pub global activate melos && melos bootstrap
+
+      - name: Install CocoaPods
+        run: |
+          cd mobile/packages/yobalco_client/ios
+          pod install --repo-update
+
+      - name: Deploy iOS Beta
+        working-directory: mobile
+        run: bundle exec fastlane ios beta
+        env:
+          APPLE_ID:                           ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID:                      ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID:       ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID:    ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT:  ${{ secrets.ASC_KEY_CONTENT }}
+          MATCH_GIT_URL:                      ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD:                     ${{ secrets.MATCH_PASSWORD }}
+          SLACK_WEBHOOK_URL:                  ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # ============================================================
+  # RELEASE → App Store + Google Play (sur tag v*)
+  # ============================================================
+  release-stores:
+    name: Release App Store + Google Play
+    runs-on: macos-14
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: mobile
+
+      - name: Flutter deps
+        run: cd mobile && melos bootstrap
+
+      - name: Release iOS + Android
+        working-directory: mobile
+        run: |
+          bundle exec fastlane ios release
+          bundle exec fastlane android release
+        env:
+          APPLE_ID:                           ${{ secrets.APPLE_ID }}
+          APP_STORE_CONNECT_API_KEY_ID:       ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID:    ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT:  ${{ secrets.ASC_KEY_CONTENT }}
+          MATCH_GIT_URL:                      ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD:                     ${{ secrets.MATCH_PASSWORD }}
+          GOOGLE_PLAY_JSON_KEY:               ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
+          SLACK_WEBHOOK_URL:                  ${{ secrets.SLACK_WEBHOOK_URL }}

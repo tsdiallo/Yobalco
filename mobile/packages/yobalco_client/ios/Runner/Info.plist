@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ============================================================
+	     YobalCo Client — iOS Info.plist
+	     Permissions requises pour l'app client
+	     ============================================================ -->
+
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(DISPLAY_NAME)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>yobalco_client</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+
+	<!-- ========== PERMISSIONS ========== -->
+
+	<!-- Localisation (toujours — tracking course active) -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>YobalCo utilise votre position pour trouver les chauffeurs proches et vous guider.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>YobalCo utilise votre position même en arrière-plan pour partager votre trajet en temps réel.</string>
+
+	<!-- Caméra (photo colis, profil) -->
+	<key>NSCameraUsageDescription</key>
+	<string>Pour photographier votre colis avant l'envoi.</string>
+
+	<!-- Galerie photos -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Pour choisir une photo de profil ou de colis depuis votre galerie.</string>
+
+	<!-- Contacts (contacts d'urgence) -->
+	<key>NSContactsUsageDescription</key>
+	<string>Pour sélectionner rapidement vos contacts d'urgence.</string>
+
+	<!-- Notifications push -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+
+	<!-- Face ID (authentification admin) -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pour sécuriser l'accès à votre compte YobalCo.</string>
+
+	<!-- Deep Links / Universal Links -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yobalco</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- App Transport Security (HTTP autorisé en dev seulement) -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<!-- En dev : localhost autorisé -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

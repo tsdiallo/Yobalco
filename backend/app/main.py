@@ -10,7 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.core.config import settings
-from app.api.v1 import auth, rides, deliveries, payments, admin
+from app.api.v1 import auth, rides, deliveries, payments, admin, admin_extended
 from app.websocket.tracking import router as ws_router
 
 log = structlog.get_logger()
@@ -56,6 +56,7 @@ app.include_router(rides.router, prefix=API_PREFIX)
 app.include_router(deliveries.router, prefix=API_PREFIX)
 app.include_router(payments.router, prefix=API_PREFIX)
 app.include_router(admin.router, prefix=API_PREFIX)
+app.include_router(admin_extended.router, prefix=API_PREFIX)
 app.include_router(ws_router)  # WebSocket sans prefix versioning
 
 # Carpools (à compléter en V1)

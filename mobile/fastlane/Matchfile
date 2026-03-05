@@ -1,0 +1,19 @@
+# ============================================================
+# Fastlane Match — Gestion centralisée des certificats iOS
+# Les certificats sont stockés dans un repo Git privé chiffré
+# ============================================================
+
+git_url         ENV["MATCH_GIT_URL"]   # ex: git@github.com:yobalco/ios-certs.git
+storage_mode    "git"
+type            "development"           # overridé par chaque lane
+
+app_identifier [
+  "sn.yobalco.client",
+  "sn.yobalco.client.staging",
+  "sn.yobalco.driver",
+  "sn.yobalco.driver.staging",
+]
+
+username        ENV["APPLE_ID"]
+team_id         ENV["APPLE_TEAM_ID"]
+readonly        true   # En CI : ne pas régénérer, juste lire

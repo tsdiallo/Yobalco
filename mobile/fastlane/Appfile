@@ -1,0 +1,24 @@
+# ============================================================
+# Fastlane Appfile — identifiants App Store + Google Play
+# ============================================================
+
+# iOS
+apple_id        ENV["APPLE_ID"]           # ex: tech@yobalco.sn
+team_id         ENV["APPLE_TEAM_ID"]      # ex: ABC123DEFG
+
+# iOS App identifiers
+for_platform :ios do
+  for_lane :release do
+    app_identifier "sn.yobalco.client"
+  end
+  for_lane :beta do
+    app_identifier "sn.yobalco.client.staging"
+  end
+  for_lane :driver_release do
+    app_identifier "sn.yobalco.driver"
+  end
+end
+
+# Android
+json_key_file   ENV["GOOGLE_PLAY_JSON_KEY"]    # Clé service account Google Play
+package_name    "sn.yobalco.client"

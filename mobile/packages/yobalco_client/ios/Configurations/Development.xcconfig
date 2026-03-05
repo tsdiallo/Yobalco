@@ -1,0 +1,12 @@
+// ============================================================
+// YobalCo Client — iOS Xcode Configuration (Development)
+// ============================================================
+#include "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+
+// Bundle ID différent par flavor (Xcode scheme)
+PRODUCT_BUNDLE_IDENTIFIER = sn.yobalco.client.dev
+DISPLAY_NAME = YobalCo Dev
+API_BASE_URL = http://localhost:8000
+WS_BASE_URL = ws://localhost:8000
+// Permet de se connecter à localhost en dev (désactivé en prod)
+ALLOW_HTTP = YES

@@ -1,0 +1,126 @@
+// ============================================================
+// YobalCo Client — Android Build Config (Gradle)
+// 3 flavors : development, staging, production
+// ============================================================
+
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+    id "com.google.gms.google-services"  // Firebase
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader("UTF-8") { reader -> localProperties.load(reader) }
+}
+
+// Charger le keystore depuis les variables d'env (CI/CD) ou local.properties
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader("UTF-8") { reader -> keystoreProperties.load(reader) }
+}
+
+android {
+    namespace "sn.yobalco.client"
+    compileSdk 34
+    ndkVersion "25.1.8937393"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions { jvmTarget = "17" }
+
+    sourceSets {
+        main.java.srcDirs += "src/main/kotlin"
+    }
+
+    defaultConfig {
+        applicationId "sn.yobalco.client"
+        minSdkVersion 24        // Android 7.0+ (95% des appareils Dakar)
+        targetSdkVersion 34
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+        multiDexEnabled true
+    }
+
+    // ====================================
+    // SIGNING (Release)
+    // ====================================
+    signingConfigs {
+        release {
+            // Priorité : variables CI/CD > key.properties > erreur
+            def envKeyAlias      = System.getenv("KEY_ALIAS")
+            def envKeyPassword   = System.getenv("KEY_PASSWORD")
+            def envStoreFile     = System.getenv("STORE_FILE")
+            def envStorePassword = System.getenv("STORE_PASSWORD")
+
+            keyAlias      = envKeyAlias      ?: keystoreProperties["keyAlias"]
+            keyPassword   = envKeyPassword   ?: keystoreProperties["keyPassword"]
+            storeFile     = file(envStoreFile ?: (keystoreProperties["storeFile"] ?: "keystore/release.keystore"))
+            storePassword = envStorePassword ?: keystoreProperties["storePassword"]
+        }
+    }
+
+    // ====================================
+    // FLAVORS (développement / staging / production)
+    // ====================================
+    flavorDimensions "environment"
+    productFlavors {
+        development {
+            dimension "environment"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            resValue "string", "app_name", "YobalCo Dev"
+            buildConfigField "String", "API_BASE_URL", '"http://10.0.2.2:8000"'     // localhost Android émulateur
+            buildConfigField "String", "WS_BASE_URL",  '"ws://10.0.2.2:8000"'
+            manifestPlaceholders = [appIcon: "@mipmap/ic_launcher_dev"]
+        }
+        staging {
+            dimension "environment"
+            applicationIdSuffix ".staging"
+            versionNameSuffix "-staging"
+            resValue "string", "app_name", "YobalCo Staging"
+            buildConfigField "String", "API_BASE_URL", '"https://staging-api.yobalco.sn"'
+            buildConfigField "String", "WS_BASE_URL",  '"wss://staging-api.yobalco.sn"'
+            manifestPlaceholders = [appIcon: "@mipmap/ic_launcher_staging"]
+        }
+        production {
+            dimension "environment"
+            resValue "string", "app_name", "YobalCo"
+            buildConfigField "String", "API_BASE_URL", '"https://api.yobalco.sn"'
+            buildConfigField "String", "WS_BASE_URL",  '"wss://api.yobalco.sn"'
+            manifestPlaceholders = [appIcon: "@mipmap/ic_launcher"]
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            minifyEnabled false
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+flutter { source "../.." }
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
+    implementation platform("com.google.firebase:firebase-bom:33.0.0")
+    implementation "com.google.firebase:firebase-messaging-ktx"
+    implementation "com.google.firebase:firebase-analytics-ktx"
+}

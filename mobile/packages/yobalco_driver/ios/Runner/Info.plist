@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- YobalCo Driver — iOS Info.plist
+	     Permissions étendues pour l'app chauffeur/coursier -->
+
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(DISPLAY_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+
+	<!-- ========== PERMISSIONS DRIVER ========== -->
+
+	<!-- Localisation ALWAYS (requis pour tracking GPS en background) -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>YobalCo Driver doit accéder à votre position en permanence pour partager votre localisation avec les clients pendant les courses.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>YobalCo Driver utilise votre position pour vous matcher avec les courses proches.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Nécessaire pour envoyer votre position GPS pendant les courses actives.</string>
+
+	<!-- Caméra (scan QR covoiturage, photo incident) -->
+	<key>NSCameraUsageDescription</key>
+	<string>Pour scanner les QR codes d'embarquement passagers et photographier des incidents.</string>
+
+	<!-- Microphone (appels client via l'app) -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour les appels audio avec les clients depuis l'application.</string>
+
+	<!-- Background modes driver (localisation + fetch + notifications) -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+		<string>remote-notification</string>
+		<string>processing</string>
+	</array>
+
+	<!-- Deep links -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yobalco-driver</string>
+			</array>
+		</dict>
+	</array>
+
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+</dict>
+</plist>

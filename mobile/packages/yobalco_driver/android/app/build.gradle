@@ -1,0 +1,93 @@
+// ============================================================
+// YobalCo Driver — Android Build Config (Gradle)
+// ============================================================
+
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+    id "com.google.gms.google-services"
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader("UTF-8") { reader -> keystoreProperties.load(reader) }
+}
+
+android {
+    namespace "sn.yobalco.driver"
+    compileSdk 34
+    ndkVersion "25.1.8937393"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    defaultConfig {
+        applicationId "sn.yobalco.driver"
+        minSdkVersion 24
+        targetSdkVersion 34
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+        multiDexEnabled true
+    }
+
+    signingConfigs {
+        release {
+            keyAlias      = System.getenv("KEY_ALIAS")      ?: keystoreProperties["keyAlias"]
+            keyPassword   = System.getenv("KEY_PASSWORD")   ?: keystoreProperties["keyPassword"]
+            storeFile     = file(System.getenv("STORE_FILE") ?: (keystoreProperties["storeFile"] ?: "keystore/release.keystore"))
+            storePassword = System.getenv("STORE_PASSWORD") ?: keystoreProperties["storePassword"]
+        }
+    }
+
+    flavorDimensions "environment"
+    productFlavors {
+        development {
+            dimension "environment"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            resValue "string", "app_name", "YobalCo Driver Dev"
+            buildConfigField "String", "API_BASE_URL", '"http://10.0.2.2:8000"'
+            buildConfigField "String", "WS_BASE_URL",  '"ws://10.0.2.2:8000"'
+        }
+        staging {
+            dimension "environment"
+            applicationIdSuffix ".staging"
+            versionNameSuffix "-staging"
+            resValue "string", "app_name", "YobalCo Driver Staging"
+            buildConfigField "String", "API_BASE_URL", '"https://staging-api.yobalco.sn"'
+            buildConfigField "String", "WS_BASE_URL",  '"wss://staging-api.yobalco.sn"'
+        }
+        production {
+            dimension "environment"
+            resValue "string", "app_name", "YobalCo Driver"
+            buildConfigField "String", "API_BASE_URL", '"https://api.yobalco.sn"'
+            buildConfigField "String", "WS_BASE_URL",  '"wss://api.yobalco.sn"'
+        }
+    }
+
+    buildTypes {
+        debug { debuggable true }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    buildFeatures { buildConfig true }
+}
+
+flutter { source "../.." }
+
+dependencies {
+    implementation platform("com.google.firebase:firebase-bom:33.0.0")
+    implementation "com.google.firebase:firebase-messaging-ktx"
+    // Localisation en arrière-plan (requis pour driver)
+    implementation "com.google.android.gms:play-services-location:21.3.0"
+}

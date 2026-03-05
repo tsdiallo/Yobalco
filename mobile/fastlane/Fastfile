@@ -1,0 +1,247 @@
+# ============================================================
+# YobalCo — Fastlane
+# Automatisation des builds et déploiements iOS + Android
+#
+# Prérequis :
+#   gem install fastlane
+#   fastlane add_plugin flutter
+#
+# Usage :
+#   fastlane ios beta          → TestFlight (staging)
+#   fastlane ios release       → App Store
+#   fastlane android beta      → Firebase App Distribution
+#   fastlane android release   → Google Play (internal track)
+#   fastlane all_beta          → iOS + Android en parallèle
+# ============================================================
+
+default_platform(:ios)
+
+APP_VERSION = File.read("../packages/yobalco_client/pubspec.yaml")
+              .match(/^version:\s+(.+)\+/)[1]
+BUILD_NUMBER = ENV["BUILD_NUMBER"] || `git rev-list --count HEAD`.strip
+
+# ============================================================
+# PLATFORM iOS
+# ============================================================
+platform :ios do
+
+  # ------ Préparation commune ------
+  before_all do
+    ensure_env_vars(env_vars: ["APPLE_ID", "APP_STORE_CONNECT_API_KEY_ID",
+                               "APP_STORE_CONNECT_API_ISSUER_ID",
+                               "APP_STORE_CONNECT_API_KEY_CONTENT"])
+  end
+
+  # Clé API App Store Connect (sans mot de passe 2FA)
+  def api_key
+    app_store_connect_api_key(
+      key_id:        ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id:     ENV["APP_STORE_CONNECT_API_ISSUER_ID"],
+      key_content:   ENV["APP_STORE_CONNECT_API_KEY_CONTENT"],
+      is_key_content_base64: true,
+    )
+  end
+
+  # ------ Certificats & Provisioning (Match) ------
+  lane :setup_certs do |options|
+    # match gère automatiquement les certificats & profiles via un repo Git privé
+    match(
+      type:           options[:type] || "development",
+      app_identifier: ["sn.yobalco.client", "sn.yobalco.driver"],
+      git_url:        ENV["MATCH_GIT_URL"],
+      readonly:       is_ci,
+    )
+  end
+
+  # ------ Beta → TestFlight (staging) ------
+  lane :beta do
+    UI.message "🚀 Build iOS Beta (TestFlight)"
+
+    setup_certs(type: "appstore")
+
+    # Build Flutter
+    Dir.chdir("..") do
+      sh "flutter build ipa \
+        --flavor staging \
+        -t packages/yobalco_client/lib/main_staging.dart \
+        --build-name #{APP_VERSION} \
+        --build-number #{BUILD_NUMBER} \
+        --export-options-plist packages/yobalco_client/ios/ExportOptions/Staging.plist"
+    end
+
+    # Upload TestFlight
+    upload_to_testflight(
+      api_key:    api_key,
+      ipa:        "build/ios/ipa/yobalco_client.ipa",
+      app_identifier: "sn.yobalco.client.staging",
+      distribute_external: false,
+      notify_external_testers: false,
+      changelog:  "Build #{BUILD_NUMBER} — #{git_branch}",
+    )
+
+    notify_slack("✅ iOS Beta #{APP_VERSION}+#{BUILD_NUMBER} uploadé sur TestFlight")
+  end
+
+  # ------ Release → App Store ------
+  lane :release do
+    UI.message "🚀 Build iOS Production (App Store)"
+
+    setup_certs(type: "appstore")
+
+    Dir.chdir("..") do
+      sh "flutter build ipa \
+        --flavor production \
+        -t packages/yobalco_client/lib/main_production.dart \
+        --build-name #{APP_VERSION} \
+        --build-number #{BUILD_NUMBER} \
+        --export-options-plist packages/yobalco_client/ios/ExportOptions/Production.plist"
+    end
+
+    upload_to_app_store(
+      api_key:         api_key,
+      ipa:             "build/ios/ipa/yobalco_client.ipa",
+      app_identifier:  "sn.yobalco.client",
+      submit_for_review:          false,  # Passer à true quand prêt pour review
+      automatic_release:          false,
+      skip_screenshots:           true,
+      skip_metadata:              false,
+      metadata_path:              "./fastlane/metadata/ios",
+    )
+
+    notify_slack("✅ iOS #{APP_VERSION} soumis à l'App Store")
+  end
+
+  # ------ Driver Beta ------
+  lane :driver_beta do
+    Dir.chdir("..") do
+      sh "flutter build ipa \
+        --flavor staging \
+        -t packages/yobalco_driver/lib/main_staging.dart \
+        --build-name #{APP_VERSION} \
+        --build-number #{BUILD_NUMBER}"
+    end
+
+    upload_to_testflight(
+      api_key:        api_key,
+      ipa:            "build/ios/ipa/yobalco_driver.ipa",
+      app_identifier: "sn.yobalco.driver.staging",
+    )
+  end
+end
+
+# ============================================================
+# PLATFORM ANDROID
+# ============================================================
+platform :android do
+
+  before_all do
+    ensure_env_vars(env_vars: ["ANDROID_KEYSTORE_PATH", "KEY_ALIAS",
+                               "KEY_PASSWORD", "STORE_PASSWORD"])
+  end
+
+  # ------ Beta → Firebase App Distribution ------
+  lane :beta do
+    UI.message "🤖 Build Android Beta (Firebase App Distribution)"
+
+    Dir.chdir("..") do
+      sh "flutter build appbundle \
+        --flavor staging \
+        -t packages/yobalco_client/lib/main_staging.dart \
+        --build-name #{APP_VERSION} \
+        --build-number #{BUILD_NUMBER}"
+    end
+
+    firebase_app_distribution(
+      app:              ENV["FIREBASE_APP_ID_ANDROID_STAGING"],
+      service_credentials_file: ENV["FIREBASE_SERVICE_ACCOUNT_JSON"],
+      android_artifact_type: "AAB",
+      android_artifact_path: "build/app/outputs/bundle/stagingRelease/app-staging-release.aab",
+      groups:           "internal-testers,drivers-beta",
+      release_notes:    "Build #{BUILD_NUMBER} — #{`git log -1 --pretty=%s`.strip}",
+    )
+
+    notify_slack("✅ Android Beta #{APP_VERSION}+#{BUILD_NUMBER} sur Firebase App Distribution")
+  end
+
+  # ------ Release → Google Play (internal track) ------
+  lane :release do
+    UI.message "🤖 Build Android Production (Google Play)"
+
+    Dir.chdir("..") do
+      sh "flutter build appbundle \
+        --flavor production \
+        -t packages/yobalco_client/lib/main_production.dart \
+        --build-name #{APP_VERSION} \
+        --build-number #{BUILD_NUMBER}"
+    end
+
+    upload_to_play_store(
+      package_name:     "sn.yobalco.client",
+      aab:              "build/app/outputs/bundle/productionRelease/app-production-release.aab",
+      track:            "internal",       # internal → alpha → beta → production
+      release_status:   "draft",
+      json_key:         ENV["GOOGLE_PLAY_JSON_KEY"],
+      skip_upload_apk:  true,
+      skip_upload_metadata: false,
+      metadata_path:    "./fastlane/metadata/android",
+    )
+
+    notify_slack("✅ Android #{APP_VERSION} uploadé sur Google Play (internal track)")
+  end
+
+  # ------ Driver Beta ------
+  lane :driver_beta do
+    Dir.chdir("..") do
+      sh "flutter build appbundle \
+        --flavor staging \
+        -t packages/yobalco_driver/lib/main_staging.dart \
+        --build-number #{BUILD_NUMBER}"
+    end
+
+    firebase_app_distribution(
+      app:              ENV["FIREBASE_APP_ID_DRIVER_ANDROID_STAGING"],
+      service_credentials_file: ENV["FIREBASE_SERVICE_ACCOUNT_JSON"],
+      android_artifact_type: "AAB",
+      android_artifact_path: "build/app/outputs/bundle/stagingRelease/app-staging-release.aab",
+      groups:           "drivers-beta",
+      release_notes:    "Driver app #{BUILD_NUMBER}",
+    )
+  end
+end
+
+# ============================================================
+# LANES COMMUNES
+# ============================================================
+
+lane :all_beta do
+  UI.message "🚀 Déploiement Beta iOS + Android en parallèle"
+
+  # iOS + Android en parallèle
+  lanes = [
+    -> { ios.beta },
+    -> { android.beta },
+  ]
+  lanes.each { |l| Thread.new { l.call } }.each(&:join)
+end
+
+lane :bump_version do |options|
+  # Incrémenter le numéro de version dans tous les pubspec.yaml
+  type = options[:type] || "patch"  # patch | minor | major
+
+  ["packages/yobalco_client", "packages/yobalco_driver", "packages/yobalco_admin"].each do |pkg|
+    sh "cd .. && flutter pub version --no-pub-get #{type} #{pkg}"
+  end
+end
+
+# ============================================================
+# HELPERS
+# ============================================================
+
+def notify_slack(message)
+  return unless ENV["SLACK_WEBHOOK_URL"]
+  slack(
+    message: message,
+    slack_url: ENV["SLACK_WEBHOOK_URL"],
+    default_payloads: [:git_branch, :last_git_commit_message],
+  )
+end

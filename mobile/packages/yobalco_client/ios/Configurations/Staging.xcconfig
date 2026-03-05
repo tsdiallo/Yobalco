@@ -1,0 +1,7 @@
+#include "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = sn.yobalco.client.staging
+DISPLAY_NAME = YobalCo Staging
+API_BASE_URL = https://staging-api.yobalco.sn
+WS_BASE_URL = wss://staging-api.yobalco.sn
+ALLOW_HTTP = NO
