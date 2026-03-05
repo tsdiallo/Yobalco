@@ -1,0 +1,41 @@
+name: yobalco_admin
+description: YobalCo — Console d'administration Web
+version: 1.0.0+1
+
+publish_to: "none"
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  yobalco_core:
+    path: ../core
+  flutter_riverpod: ^2.5.1
+  riverpod_annotation: ^2.3.5
+  go_router: ^14.2.7
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+  google_fonts: ^6.2.1
+  fl_chart: ^0.69.0          # Graphiques statistiques
+  data_table_2: ^2.5.14      # Tables de données
+  flutter_map: ^7.0.2        # Carte conducteurs actifs
+  toastification: ^2.1.0     # Notifications UI
+  file_picker: ^8.1.2        # Upload documents
+  intl: ^0.19.0
+  syncfusion_flutter_datagrid: ^25.2.7  # DataGrid avancé
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.4.12
+  freezed: ^2.5.7
+  json_serializable: ^6.8.0
+  riverpod_generator: ^2.4.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/

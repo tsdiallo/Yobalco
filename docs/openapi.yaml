@@ -1,0 +1,1647 @@
+openapi: 3.1.0
+info:
+  title: YobalCo API
+  description: |
+    API backend pour la super-app YobalCo — Mobilité & Livraison P2P (Dakar, Sénégal).
+
+    ## Authentification
+    JWT Bearer token requis pour tous les endpoints sauf /auth/*.
+    Refresh tokens via rotation automatique. Device binding obligatoire.
+
+    ## Codes d'erreur métier
+    - `DRIVER_NOT_FOUND` — Aucun chauffeur disponible
+    - `OTP_INVALID` — Code OTP incorrect
+    - `OTP_EXPIRED` — Code OTP expiré
+    - `ESCROW_NOT_RELEASED` — Paiement en escrow non libéré
+    - `INSUFFICIENT_BALANCE` — Solde wallet insuffisant
+    - `PARCEL_TOO_LARGE` — Colis trop grand pour le véhicule
+  version: 1.0.0
+  contact:
+    name: YobalCo Engineering
+    email: tech@yobalco.sn
+
+servers:
+  - url: https://api.yobalco.sn/v1
+    description: Production
+  - url: https://staging-api.yobalco.sn/v1
+    description: Staging
+  - url: http://localhost:8000/v1
+    description: Development
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: auth
+    description: Authentification & gestion tokens
+  - name: users
+    description: Profil utilisateur
+  - name: drivers
+    description: Profil chauffeur/coursier
+  - name: rides
+    description: Courses VTC
+  - name: carpools
+    description: Covoiturage
+  - name: deliveries
+    description: Livraisons P2P
+  - name: payments
+    description: Paiements & wallet
+  - name: tracking
+    description: Tracking temps réel
+  - name: admin
+    description: Console d'administration
+  - name: support
+    description: Support IA
+
+paths:
+  # ============================================================
+  # AUTH
+  # ============================================================
+  /auth/request-otp:
+    post:
+      tags: [auth]
+      summary: Demander un OTP par SMS
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  example: "+221771234567"
+                  pattern: '^\+\d{10,15}$'
+      responses:
+        '200':
+          description: OTP envoyé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/verify-otp:
+    post:
+      tags: [auth]
+      summary: Vérifier OTP et obtenir tokens JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code, device_id]
+              properties:
+                phone:
+                  type: string
+                  example: "+221771234567"
+                code:
+                  type: string
+                  example: "142857"
+                device_id:
+                  type: string
+                  description: Identifiant unique de l'appareil
+                device_info:
+                  type: object
+                  properties:
+                    os: { type: string }
+                    model: { type: string }
+                    app_version: { type: string }
+      responses:
+        '200':
+          description: Authentification réussie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '#/components/responses/OtpInvalid'
+        '401':
+          $ref: '#/components/responses/OtpExpired'
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rafraîchir le token d'accès
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token, device_id]
+              properties:
+                refresh_token: { type: string }
+                device_id: { type: string }
+      responses:
+        '200':
+          description: Nouveau token d'accès
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Révoquer le refresh token actuel
+      responses:
+        '204':
+          description: Déconnexion réussie
+
+  # ============================================================
+  # USERS
+  # ============================================================
+  /users/me:
+    get:
+      tags: [users]
+      summary: Profil utilisateur connecté
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+    patch:
+      tags: [users]
+      summary: Mettre à jour le profil
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+
+  /users/me/kyc:
+    post:
+      tags: [users]
+      summary: Soumettre les documents KYC
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [id_type, id_number, id_document]
+              properties:
+                id_type:
+                  type: string
+                  enum: [cni, passport, permis]
+                id_number:
+                  type: string
+                id_document:
+                  type: string
+                  format: binary
+      responses:
+        '202':
+          description: Documents reçus, en cours de vérification
+
+  /users/me/emergency-contacts:
+    put:
+      tags: [users]
+      summary: Mettre à jour les contacts d'urgence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                contacts:
+                  type: array
+                  maxItems: 3
+                  items:
+                    $ref: '#/components/schemas/EmergencyContact'
+      responses:
+        '200':
+          description: Contacts mis à jour
+
+  # ============================================================
+  # DRIVERS
+  # ============================================================
+  /drivers/me:
+    get:
+      tags: [drivers]
+      summary: Profil chauffeur
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverProfile'
+
+  /drivers/me/status:
+    patch:
+      tags: [drivers]
+      summary: Changer le statut de disponibilité
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [offline, available, on_break]
+                active_modes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [vtc, p2p, carpool]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverProfile'
+
+  /drivers/me/location:
+    post:
+      tags: [drivers]
+      summary: Mettre à jour la position GPS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationUpdate'
+      responses:
+        '204':
+          description: Position enregistrée
+
+  /drivers/me/vehicles:
+    get:
+      tags: [drivers]
+      summary: Liste des véhicules du chauffeur
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+    post:
+      tags: [drivers]
+      summary: Ajouter un véhicule
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+
+  /drivers/nearby:
+    get:
+      tags: [drivers]
+      summary: Chauffeurs disponibles dans un rayon
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: radius_m
+          in: query
+          schema: { type: integer, default: 3000 }
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [eco, comfort, van]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NearbyDriver'
+
+  # ============================================================
+  # RIDES (VTC)
+  # ============================================================
+  /rides:
+    post:
+      tags: [rides]
+      summary: Créer une demande de course
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRideRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+        '404':
+          description: Aucun chauffeur disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /rides/estimate:
+    post:
+      tags: [rides]
+      summary: Estimer le prix d'une course
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimateRideRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RideEstimate'
+
+  /rides/{ride_id}:
+    get:
+      tags: [rides]
+      summary: Détail d'une course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/cancel:
+    post:
+      tags: [rides]
+      summary: Annuler une course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  enum: [client_cancelled, driver_cancelled]
+                note: { type: string }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/accept:
+    post:
+      tags: [rides]
+      summary: Chauffeur accepte la course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/arrived:
+    post:
+      tags: [rides]
+      summary: Chauffeur signale son arrivée
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/start:
+    post:
+      tags: [rides]
+      summary: Démarrer la course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/complete:
+    post:
+      tags: [rides]
+      summary: Terminer la course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ride'
+
+  /rides/{ride_id}/rate:
+    post:
+      tags: [rides]
+      summary: Évaluer la course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RatingRequest'
+      responses:
+        '201':
+          description: Évaluation enregistrée
+
+  /rides/{ride_id}/share-token:
+    post:
+      tags: [rides]
+      summary: Générer un token de partage de trajet
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  share_url: { type: string }
+                  expires_at: { type: string, format: date-time }
+
+  # ============================================================
+  # CARPOOLS
+  # ============================================================
+  /carpools:
+    get:
+      tags: [carpools]
+      summary: Rechercher des trajets covoiturage
+      security: []
+      parameters:
+        - name: origin_lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: origin_lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: dest_lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: dest_lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: departure_date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: seats_needed
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: radius_m
+          in: query
+          schema: { type: integer, default: 2000 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Carpool'
+    post:
+      tags: [carpools]
+      summary: Publier un trajet covoiturage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCarpoolRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Carpool'
+
+  /carpools/{carpool_id}/book:
+    post:
+      tags: [carpools]
+      summary: Réserver une place de covoiturage
+      parameters:
+        - $ref: '#/components/parameters/CarpoolId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookCarpoolRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarpoolBooking'
+
+  /carpools/{carpool_id}/bookings/{booking_id}/cancel:
+    post:
+      tags: [carpools]
+      summary: Annuler une réservation
+      parameters:
+        - $ref: '#/components/parameters/CarpoolId'
+        - name: booking_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarpoolBooking'
+
+  /carpools/{carpool_id}/depart:
+    post:
+      tags: [carpools]
+      summary: Confirmer le départ (conducteur)
+      parameters:
+        - $ref: '#/components/parameters/CarpoolId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Carpool'
+
+  # ============================================================
+  # DELIVERIES (P2P)
+  # ============================================================
+  /deliveries:
+    post:
+      tags: [deliveries]
+      summary: Créer une livraison P2P
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateDeliveryRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+
+  /deliveries/estimate:
+    post:
+      tags: [deliveries]
+      summary: Estimer le coût de livraison
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimateDeliveryRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryEstimate'
+
+  /deliveries/{delivery_id}:
+    get:
+      tags: [deliveries]
+      summary: Détail d'une livraison
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+
+  /deliveries/{delivery_id}/accept:
+    post:
+      tags: [deliveries]
+      summary: Coursier accepte la livraison
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+
+  /deliveries/{delivery_id}/verify-pickup-otp:
+    post:
+      tags: [deliveries]
+      summary: Vérifier OTP de collecte (pickup)
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties:
+                otp: { type: string, example: "7391" }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+        '400':
+          $ref: '#/components/responses/OtpInvalid'
+
+  /deliveries/{delivery_id}/verify-dropoff-otp:
+    post:
+      tags: [deliveries]
+      summary: Vérifier OTP de livraison (dropoff)
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties:
+                otp: { type: string, example: "8264" }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+        '400':
+          $ref: '#/components/responses/OtpInvalid'
+
+  /deliveries/{delivery_id}/cancel:
+    post:
+      tags: [deliveries]
+      summary: Annuler une livraison
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+
+  # ============================================================
+  # PAYMENTS
+  # ============================================================
+  /payments/initiate:
+    post:
+      tags: [payments]
+      summary: Initier un paiement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiatePaymentRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSession'
+
+  /payments/{payment_id}:
+    get:
+      tags: [payments]
+      summary: Statut d'un paiement
+      parameters:
+        - name: payment_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+
+  /payments/webhooks/paydunya:
+    post:
+      tags: [payments]
+      summary: Webhook PayDunya
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook traité
+
+  /payments/webhooks/wave:
+    post:
+      tags: [payments]
+      summary: Webhook Wave Money
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook traité
+
+  /payments/webhooks/orange-money:
+    post:
+      tags: [payments]
+      summary: Webhook Orange Money
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook traité
+
+  /wallet/balance:
+    get:
+      tags: [payments]
+      summary: Solde wallet utilisateur
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletBalance'
+
+  /wallet/transactions:
+    get:
+      tags: [payments]
+      summary: Historique des transactions
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: entry_type
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLedger'
+
+  # ============================================================
+  # TRACKING
+  # ============================================================
+  /tracking/rides/{ride_id}:
+    get:
+      tags: [tracking]
+      summary: Position live du chauffeur pour une course
+      parameters:
+        - $ref: '#/components/parameters/RideId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackingInfo'
+
+  /tracking/deliveries/{delivery_id}:
+    get:
+      tags: [tracking]
+      summary: Position live du coursier pour une livraison
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackingInfo'
+
+  # ============================================================
+  # DISPUTES & SUPPORT
+  # ============================================================
+  /disputes:
+    post:
+      tags: [support]
+      summary: Créer un litige
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateDisputeRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+
+  /support/chat:
+    post:
+      tags: [support]
+      summary: Message au support IA (RAG)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string }
+                context:
+                  type: object
+                  properties:
+                    ride_id: { type: string, format: uuid }
+                    delivery_id: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reply: { type: string }
+                  intent: { type: string }
+                  suggested_actions: { type: array, items: { type: string } }
+
+  # ============================================================
+  # ADMIN
+  # ============================================================
+  /admin/users:
+    get:
+      tags: [admin]
+      summary: Liste des utilisateurs
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsers'
+
+  /admin/users/{user_id}/suspend:
+    post:
+      tags: [admin]
+      summary: Suspendre un utilisateur
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+                duration_days: { type: integer }
+      responses:
+        '200':
+          description: Utilisateur suspendu
+
+  /admin/kyc/pending:
+    get:
+      tags: [admin]
+      summary: Dossiers KYC en attente
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KycDossier'
+
+  /admin/kyc/{user_id}/approve:
+    post:
+      tags: [admin]
+      summary: Approuver le KYC d'un utilisateur
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: KYC approuvé
+
+  /admin/vehicles/pending:
+    get:
+      tags: [admin]
+      summary: Véhicules en attente de validation
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+
+  /admin/vehicles/{vehicle_id}/approve:
+    post:
+      tags: [admin]
+      summary: Approuver un véhicule
+      parameters:
+        - name: vehicle_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Véhicule approuvé
+
+  /admin/stats/dashboard:
+    get:
+      tags: [admin]
+      summary: Tableau de bord statistiques
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [today, week, month, year]
+            default: today
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardStats'
+
+  /admin/disputes:
+    get:
+      tags: [admin]
+      summary: Liste des litiges
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDisputes'
+
+  /admin/disputes/{dispute_id}/resolve:
+    post:
+      tags: [admin]
+      summary: Résoudre un litige
+      parameters:
+        - name: dispute_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution_note]
+              properties:
+                resolution_note: { type: string }
+                refund_amount: { type: integer, description: "centimes XOF" }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+
+# ============================================================
+# COMPONENTS
+# ============================================================
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    RideId:
+      name: ride_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeliveryId:
+      name: delivery_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CarpoolId:
+      name: carpool_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    OtpInvalid:
+      description: OTP invalide
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error_code: OTP_INVALID
+            message: "Code OTP incorrect"
+    OtpExpired:
+      description: OTP expiré
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Trop de requêtes
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        details: { type: object }
+
+    OtpResponse:
+      type: object
+      properties:
+        message: { type: string }
+        expires_in: { type: integer, description: "Secondes avant expiration" }
+
+    AuthTokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, example: bearer }
+        expires_in: { type: integer }
+        user:
+          $ref: '#/components/schemas/UserProfile'
+
+    UserProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        phone: { type: string }
+        email: { type: string }
+        full_name: { type: string }
+        avatar_url: { type: string, nullable: true }
+        role: { type: string, enum: [client, driver, admin] }
+        status: { type: string }
+        kyc_status: { type: string }
+        language: { type: string }
+        created_at: { type: string, format: date-time }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        full_name: { type: string }
+        email: { type: string }
+        avatar_url: { type: string }
+        language: { type: string }
+
+    EmergencyContact:
+      type: object
+      required: [name, phone]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        relation: { type: string }
+
+    DriverProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        status: { type: string, enum: [offline, available, busy, on_break] }
+        rating: { type: number, format: float }
+        total_ratings: { type: integer }
+        total_rides: { type: integer }
+        total_deliveries: { type: integer }
+        wallet_balance: { type: integer, description: "centimes XOF" }
+        active_modes: { type: array, items: { type: string } }
+        current_location:
+          $ref: '#/components/schemas/GeoPoint'
+
+    NearbyDriver:
+      type: object
+      properties:
+        driver_id: { type: string, format: uuid }
+        distance_m: { type: integer }
+        eta_seconds: { type: integer }
+        rating: { type: number }
+        vehicle:
+          $ref: '#/components/schemas/Vehicle'
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+
+    Vehicle:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        vehicle_type: { type: string, enum: [bicycle, motorcycle, car, minivan, van] }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        color: { type: string }
+        plate_number: { type: string }
+        passenger_capacity: { type: integer }
+        cargo_weight_kg: { type: number }
+        status: { type: string }
+
+    CreateVehicleRequest:
+      type: object
+      required: [vehicle_type, make, model, plate_number, registration_doc, insurance_doc]
+      properties:
+        vehicle_type: { type: string }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        color: { type: string }
+        plate_number: { type: string }
+        passenger_capacity: { type: integer }
+        cargo_weight_kg: { type: number }
+        cargo_volume_m3: { type: number }
+        registration_doc: { type: string, format: binary }
+        insurance_doc: { type: string, format: binary }
+        inspection_doc: { type: string, format: binary }
+
+    GeoPoint:
+      type: object
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+
+    LocationUpdate:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        heading: { type: number }
+        speed: { type: number }
+        accuracy: { type: number }
+        reference_type: { type: string, enum: [ride, delivery] }
+        reference_id: { type: string, format: uuid }
+
+    CreateRideRequest:
+      type: object
+      required: [pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, category, payment_method]
+      properties:
+        pickup_address: { type: string }
+        pickup_lat: { type: number }
+        pickup_lng: { type: number }
+        dropoff_address: { type: string }
+        dropoff_lat: { type: number }
+        dropoff_lng: { type: number }
+        category: { type: string, enum: [eco, comfort, van] }
+        payment_method: { type: string, enum: [wave, orange_money, visa, paydunya, wallet] }
+        promo_code: { type: string, nullable: true }
+        is_scheduled: { type: boolean, default: false }
+        scheduled_at: { type: string, format: date-time, nullable: true }
+        notes: { type: string }
+
+    EstimateRideRequest:
+      type: object
+      required: [pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, category]
+      properties:
+        pickup_lat: { type: number }
+        pickup_lng: { type: number }
+        dropoff_lat: { type: number }
+        dropoff_lng: { type: number }
+        category: { type: string, enum: [eco, comfort, van] }
+
+    RideEstimate:
+      type: object
+      properties:
+        category: { type: string }
+        min_price: { type: integer }
+        max_price: { type: integer }
+        estimated_price: { type: integer }
+        surge_multiplier: { type: number }
+        distance_m: { type: integer }
+        duration_s: { type: integer }
+        currency: { type: string, example: XOF }
+
+    Ride:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        client_id: { type: string, format: uuid }
+        driver_id: { type: string, format: uuid, nullable: true }
+        category: { type: string }
+        pickup_address: { type: string }
+        pickup_location: { $ref: '#/components/schemas/GeoPoint' }
+        dropoff_address: { type: string }
+        dropoff_location: { $ref: '#/components/schemas/GeoPoint' }
+        status: { type: string }
+        base_price: { type: integer }
+        final_price: { type: integer, nullable: true }
+        surge_multiplier: { type: number }
+        estimated_distance_m: { type: integer }
+        estimated_duration_s: { type: integer }
+        is_scheduled: { type: boolean }
+        scheduled_at: { type: string, format: date-time, nullable: true }
+        requested_at: { type: string, format: date-time }
+        accepted_at: { type: string, format: date-time, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        share_token: { type: string, nullable: true }
+
+    RatingRequest:
+      type: object
+      required: [score]
+      properties:
+        score: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+          example: ["ponctuel", "propre"]
+
+    CreateCarpoolRequest:
+      type: object
+      required: [origin_address, origin_lat, origin_lng, destination_address, destination_lat, destination_lng, departure_time, total_seats, price_per_seat, vehicle_id]
+      properties:
+        origin_address: { type: string }
+        origin_lat: { type: number }
+        origin_lng: { type: number }
+        destination_address: { type: string }
+        destination_lat: { type: number }
+        destination_lng: { type: number }
+        waypoints:
+          type: array
+          items:
+            type: object
+            properties:
+              address: { type: string }
+              lat: { type: number }
+              lng: { type: number }
+        departure_time: { type: string, format: date-time }
+        total_seats: { type: integer }
+        price_per_seat: { type: integer }
+        vehicle_id: { type: string, format: uuid }
+        luggage_allowed: { type: boolean, default: true }
+        pets_allowed: { type: boolean, default: false }
+        smoking_allowed: { type: boolean, default: false }
+
+    Carpool:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        driver_id: { type: string, format: uuid }
+        origin_address: { type: string }
+        destination_address: { type: string }
+        departure_time: { type: string, format: date-time }
+        total_seats: { type: integer }
+        available_seats: { type: integer }
+        price_per_seat: { type: integer }
+        status: { type: string }
+        vehicle: { $ref: '#/components/schemas/Vehicle' }
+
+    BookCarpoolRequest:
+      type: object
+      required: [seats, payment_method]
+      properties:
+        seats: { type: integer, minimum: 1 }
+        payment_method: { type: string }
+        pickup_address: { type: string }
+        pickup_lat: { type: number }
+        pickup_lng: { type: number }
+
+    CarpoolBooking:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        carpool_id: { type: string, format: uuid }
+        passenger_id: { type: string, format: uuid }
+        seats_booked: { type: integer }
+        total_amount: { type: integer }
+        status: { type: string }
+        otp: { type: string, description: "QR/OTP pour embarquement — affiché une seule fois" }
+
+    CreateDeliveryRequest:
+      type: object
+      required:
+        - pickup_address, pickup_lat, pickup_lng, pickup_contact_name, pickup_contact_phone
+        - dropoff_address, dropoff_lat, dropoff_lng, dropoff_contact_name, dropoff_contact_phone
+        - parcel_size, payment_method
+      properties:
+        pickup_address: { type: string }
+        pickup_lat: { type: number }
+        pickup_lng: { type: number }
+        pickup_contact_name: { type: string }
+        pickup_contact_phone: { type: string }
+        dropoff_address: { type: string }
+        dropoff_lat: { type: number }
+        dropoff_lng: { type: number }
+        dropoff_contact_name: { type: string }
+        dropoff_contact_phone: { type: string }
+        parcel_size: { type: string, enum: [small, medium, large] }
+        parcel_weight_kg: { type: number }
+        parcel_category: { type: string, example: "électronique" }
+        parcel_description: { type: string }
+        parcel_instructions: { type: string }
+        parcel_photo: { type: string, format: binary }
+        declared_value: { type: integer, description: "centimes XOF" }
+        is_fragile: { type: boolean, default: false }
+        payment_method: { type: string, enum: [wave, orange_money, visa, paydunya, wallet] }
+
+    EstimateDeliveryRequest:
+      type: object
+      required: [pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, parcel_size]
+      properties:
+        pickup_lat: { type: number }
+        pickup_lng: { type: number }
+        dropoff_lat: { type: number }
+        dropoff_lng: { type: number }
+        parcel_size: { type: string, enum: [small, medium, large] }
+        parcel_weight_kg: { type: number }
+        declared_value: { type: integer }
+
+    DeliveryEstimate:
+      type: object
+      properties:
+        base_price: { type: integer }
+        insurance_fee: { type: integer }
+        platform_fee: { type: integer }
+        total: { type: integer }
+        distance_m: { type: integer }
+        duration_s: { type: integer }
+        currency: { type: string, example: XOF }
+        compatible_vehicles:
+          type: array
+          items: { type: string }
+
+    Delivery:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid }
+        courier_id: { type: string, format: uuid, nullable: true }
+        pickup_address: { type: string }
+        pickup_contact_name: { type: string }
+        pickup_contact_phone: { type: string }
+        dropoff_address: { type: string }
+        dropoff_contact_name: { type: string }
+        dropoff_contact_phone: { type: string }
+        parcel_size: { type: string }
+        parcel_description: { type: string, nullable: true }
+        parcel_photo_url: { type: string, nullable: true }
+        declared_value: { type: integer, nullable: true }
+        is_fragile: { type: boolean }
+        base_price: { type: integer }
+        final_price: { type: integer, nullable: true }
+        status: { type: string }
+        pickup_otp: { type: string, nullable: true, description: "Visible expéditeur seulement" }
+        dropoff_otp: { type: string, nullable: true, description: "Visible destinataire seulement" }
+        created_at: { type: string, format: date-time }
+        estimated_distance_m: { type: integer }
+        estimated_duration_s: { type: integer }
+
+    InitiatePaymentRequest:
+      type: object
+      required: [reference_type, reference_id, payment_method]
+      properties:
+        reference_type: { type: string, enum: [ride, delivery, carpool] }
+        reference_id: { type: string, format: uuid }
+        payment_method: { type: string, enum: [wave, orange_money, visa, paydunya, wallet] }
+
+    PaymentSession:
+      type: object
+      properties:
+        payment_id: { type: string, format: uuid }
+        status: { type: string }
+        redirect_url: { type: string, nullable: true }
+        provider_reference: { type: string }
+        amount: { type: integer }
+        currency: { type: string }
+
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference_type: { type: string }
+        reference_id: { type: string, format: uuid }
+        amount: { type: integer }
+        platform_fee: { type: integer }
+        driver_share: { type: integer }
+        payment_method: { type: string }
+        status: { type: string }
+        is_escrow: { type: boolean }
+        escrow_released_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    WalletBalance:
+      type: object
+      properties:
+        balance: { type: integer, description: "centimes XOF" }
+        currency: { type: string, example: XOF }
+        formatted: { type: string, example: "12 500 FCFA" }
+
+    PaginatedLedger:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              entry_type: { type: string }
+              amount: { type: integer }
+              balance_after: { type: integer }
+              description: { type: string }
+              created_at: { type: string, format: date-time }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+
+    TrackingInfo:
+      type: object
+      properties:
+        driver_location: { $ref: '#/components/schemas/GeoPoint' }
+        heading: { type: number }
+        speed: { type: number }
+        eta_seconds: { type: integer }
+        updated_at: { type: string, format: date-time }
+
+    CreateDisputeRequest:
+      type: object
+      required: [reference_type, reference_id, dispute_type, description]
+      properties:
+        reference_type: { type: string, enum: [ride, delivery] }
+        reference_id: { type: string, format: uuid }
+        dispute_type: { type: string }
+        description: { type: string }
+        evidence_files:
+          type: array
+          items: { type: string, format: binary }
+
+    Dispute:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference_type: { type: string }
+        reference_id: { type: string, format: uuid }
+        dispute_type: { type: string }
+        description: { type: string }
+        status: { type: string }
+        resolution_note: { type: string, nullable: true }
+        resolution_amount: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    KycDossier:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        full_name: { type: string }
+        phone: { type: string }
+        kyc_id_type: { type: string }
+        submitted_at: { type: string, format: date-time }
+
+    DashboardStats:
+      type: object
+      properties:
+        rides:
+          type: object
+          properties:
+            total: { type: integer }
+            completed: { type: integer }
+            cancelled: { type: integer }
+            revenue_xof: { type: integer }
+        deliveries:
+          type: object
+          properties:
+            total: { type: integer }
+            delivered: { type: integer }
+            failed: { type: integer }
+            revenue_xof: { type: integer }
+        active_drivers: { type: integer }
+        active_clients: { type: integer }
+        pending_disputes: { type: integer }
+        pending_kyc: { type: integer }
+
+    PaginatedUsers:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UserProfile' }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+
+    PaginatedDisputes:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Dispute' }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }

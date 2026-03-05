@@ -1,0 +1,43 @@
+name: yobalco
+repository: https://github.com/yobalco/yobalco-app
+
+packages:
+  - packages/**
+
+sdkPath: auto
+
+command:
+  version:
+    updateGitTagRefs: true
+    workspaceChangelog: true
+  bootstrap:
+    runPubGetInParallel: true
+
+scripts:
+  analyze:
+    run: melos exec -- flutter analyze
+    description: Analyse statique de tous les packages
+
+  test:
+    run: melos exec -- flutter test
+    description: Lance les tests de tous les packages
+
+  build:client:
+    run: |
+      cd packages/yobalco_client
+      flutter build apk --flavor production -t lib/main_production.dart
+    description: Build APK client production
+
+  build:driver:
+    run: |
+      cd packages/yobalco_driver
+      flutter build apk --flavor production -t lib/main_production.dart
+    description: Build APK driver production
+
+  clean:
+    run: melos exec -- flutter clean
+    description: Nettoyage de tous les packages
+
+  gen:
+    run: melos exec --depends-on="build_runner" -- dart run build_runner build --delete-conflicting-outputs
+    description: Génération du code (Freezed, Riverpod)

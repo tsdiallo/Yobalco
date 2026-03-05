@@ -1,0 +1,50 @@
+[
+  {
+    "q": "Comment commander un VTC avec YobalCo?",
+    "a": "Ouvrez l'app, entrez votre destination, choisissez la catégorie (Eco, Confort ou Van), puis confirmez votre course. Un chauffeur sera assigné en quelques secondes."
+  },
+  {
+    "q": "Quels sont les tarifs des courses VTC?",
+    "a": "Eco: à partir de 1 500 FCFA. Confort: à partir de 2 500 FCFA. Van: à partir de 3 500 FCFA. Le prix varie selon la distance et l'heure (tarification dynamique aux heures de pointe)."
+  },
+  {
+    "q": "Comment fonctionne la livraison P2P?",
+    "a": "1) Créez votre livraison avec les adresses pickup et dropoff. 2) Un code OTP est envoyé à l'expéditeur et au destinataire. 3) Le coursier collecte le colis (OTP pickup requis). 4) À la livraison, le destinataire donne l'OTP dropoff. 5) Le paiement est libéré automatiquement."
+  },
+  {
+    "q": "Mon paiement est-il sécurisé?",
+    "a": "Oui. Pour les livraisons, votre paiement est bloqué en escrow jusqu'à la confirmation de livraison par OTP. Si la livraison échoue, vous êtes remboursé automatiquement."
+  },
+  {
+    "q": "Quels moyens de paiement sont acceptés?",
+    "a": "Wave Money, Orange Money, carte Visa, et YobalCo Wallet. Toutes les transactions sont sécurisées et ne transitent jamais par l'app."
+  },
+  {
+    "q": "Comment annuler une course ou livraison?",
+    "a": "Annulation gratuite dans les 2 premières minutes. Après acceptation par le chauffeur, des frais d'annulation peuvent s'appliquer selon notre politique."
+  },
+  {
+    "q": "Que faire si mon colis est endommagé?",
+    "a": "Ouvrez un litige depuis l'historique de livraison dans les 24h. Si vous avez déclaré une valeur de colis, l'assurance couvre jusqu'à cette valeur. Notre équipe vous contactera sous 24h."
+  },
+  {
+    "q": "Comment devenir chauffeur/coursier YobalCo?",
+    "a": "Téléchargez l'app Driver, créez votre profil, soumettez vos documents (permis, carte grise, assurance) et attendez la validation (24-48h). KYC obligatoire."
+  },
+  {
+    "q": "Le covoiturage est-il disponible?",
+    "a": "Oui! Recherchez des trajets correspondants à votre itinéraire, réservez une place et recevez un code QR pour l'embarquement. Le paiement est sécurisé et le conducteur est vérifié."
+  },
+  {
+    "q": "Comment contacter le support?",
+    "a": "Via ce chat, par téléphone au +221 33 XXX XXXX (lun-sam 7h-22h), ou par email à support@yobalco.sn. Pour les urgences: bouton SOS dans l'app."
+  },
+  {
+    "q": "Quelle zone est couverte?",
+    "a": "Phase 1: Grand Dakar (Plateau, Médina, Yoff, Almadies, Parcelles Assainies, Pikine, Guédiawaye). Expansion prévue vers Thiès et Saint-Louis en V2."
+  },
+  {
+    "q": "Comment partager ma position pendant une course?",
+    "a": "Dans la course en cours, tapez 'Partager le trajet'. Un lien sera généré que vous pouvez envoyer à vos proches. Ils pourront suivre votre trajet en temps réel."
+  }
+]

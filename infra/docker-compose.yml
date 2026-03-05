@@ -1,0 +1,277 @@
+version: "3.9"
+
+# ============================================================
+# YobalCo — Infrastructure de développement
+# Services : PostgreSQL+PostGIS, Redis, Backend FastAPI,
+#            MinIO (S3), OSRM (routing), pgAdmin, RedisInsight
+# ============================================================
+
+name: yobalco-dev
+
+services:
+  # ----------------------------------------------------------
+  # PostgreSQL 16 + PostGIS 3
+  # ----------------------------------------------------------
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: yobalco_postgres
+    environment:
+      POSTGRES_DB: yobalco_db
+      POSTGRES_USER: yobalco
+      POSTGRES_PASSWORD: yobalco_pass
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=fr_FR.UTF-8"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../docs/db_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yobalco -d yobalco_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+
+  # ----------------------------------------------------------
+  # Redis 7 — Cache + Jobs + Pub/Sub WebSocket
+  # ----------------------------------------------------------
+  redis:
+    image: redis:7.2-alpine
+    container_name: yobalco_redis
+    command: >
+      redis-server
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfilename "yobalco.aof"
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+
+  # ----------------------------------------------------------
+  # Backend FastAPI
+  # ----------------------------------------------------------
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: yobalco_backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://yobalco:yobalco_pass@postgres:5432/yobalco_db
+      REDIS_URL: redis://redis:6379/0
+      REDIS_CACHE_URL: redis://redis:6379/1
+      S3_ENDPOINT_URL: http://minio:9000
+      OSRM_BASE_URL: http://osrm:5000
+      APP_ENV: development
+      DEBUG: "true"
+    volumes:
+      - ../backend:/app
+      - /app/__pycache__
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    env_file:
+      - ../backend/.env
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+    command: >
+      sh -c "
+        alembic upgrade head &&
+        uvicorn app.main:app
+          --host 0.0.0.0
+          --port 8000
+          --reload
+          --reload-dir app
+          --log-level info
+      "
+
+  # ----------------------------------------------------------
+  # MinIO — Stockage fichiers (S3-compatible)
+  # Utilisé pour photos colis, docs KYC, avatars
+  # ----------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: yobalco_minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # Console web
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+
+  # Création automatique du bucket au démarrage
+  minio-init:
+    image: minio/mc:latest
+    container_name: yobalco_minio_init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 minioadmin minioadmin &&
+        mc mb --ignore-existing local/yobalco-dev &&
+        mc anonymous set download local/yobalco-dev/parcels &&
+        echo 'MinIO bucket created';
+      "
+    networks:
+      - yobalco_net
+
+  # ----------------------------------------------------------
+  # OSRM — Open Source Routing Machine (Dakar)
+  # Routing + ETA basé sur OpenStreetMap
+  # ----------------------------------------------------------
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    container_name: yobalco_osrm
+    volumes:
+      - osrm_data:/data
+    ports:
+      - "5000:5000"
+    command: >
+      osrm-routed
+      --algorithm mld
+      /data/dakar-latest.osrm
+      --max-table-size 10000
+    # Note: Télécharger et préparer les données OSM Sénégal :
+    # docker run -t -v $(pwd)/osrm_data:/data osrm/osrm-backend osrm-extract -p /opt/car.lua /data/senegal-latest.osm.pbf
+    # docker run -t -v $(pwd)/osrm_data:/data osrm/osrm-backend osrm-partition /data/senegal-latest.osrm
+    # docker run -t -v $(pwd)/osrm_data:/data osrm/osrm-backend osrm-customize /data/senegal-latest.osrm
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+    # Fallback si données non disponibles
+    entrypoint: >
+      sh -c "
+        if [ -f /data/dakar-latest.osrm ]; then
+          osrm-routed --algorithm mld /data/dakar-latest.osrm --max-table-size 10000;
+        else
+          echo 'OSRM data not found. Run scripts/setup-osrm.sh first.';
+          tail -f /dev/null;
+        fi
+      "
+
+  # ----------------------------------------------------------
+  # Ollama — LLM local pour support IA
+  # ----------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: yobalco_ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+    # Pour télécharger le modèle : docker exec yobalco_ollama ollama pull llama3.2:3b
+
+  # ----------------------------------------------------------
+  # Nginx — Reverse proxy (dev)
+  # ----------------------------------------------------------
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: yobalco_nginx
+    volumes:
+      - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+
+  # ----------------------------------------------------------
+  # pgAdmin — Interface DB (dev uniquement)
+  # ----------------------------------------------------------
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: yobalco_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@yobalco.sn
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+    profiles:
+      - tools
+
+  # ----------------------------------------------------------
+  # RedisInsight — Dashboard Redis (dev uniquement)
+  # ----------------------------------------------------------
+  redisinsight:
+    image: redislabs/redisinsight:latest
+    container_name: yobalco_redisinsight
+    ports:
+      - "8001:8001"
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - yobalco_net
+    profiles:
+      - tools
+
+# ============================================================
+# VOLUMES
+# ============================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local
+  osrm_data:
+    driver: local
+  ollama_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+# ============================================================
+# NETWORKS
+# ============================================================
+networks:
+  yobalco_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
