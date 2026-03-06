@@ -330,3 +330,65 @@ Pour toute demande de licence ou partenariat : contact@yobalco.com
 <p align="center">
   <strong>Build with ❤️ for Africa 🌍</strong>
 </p>
+
+---
+
+## 🛡️ Nouvelles Features (2026)
+
+### 🔐 Sécurité
+
+| Feature | Description | Status |
+|---------|-------------|--------|
+| **OTP Vérification** | Code PIN pour valider course/livraison | ✅ Spec |
+| **SOS Urgence** | Bouton urgence avec appel police automatique | ✅ Spec |
+| **Women-Only** | Option femme pour femme | ✅ Spec |
+| **Anonymisation appels** | Proxy calls pour protéger vie privée | ✅ Spec |
+
+### 🎧 Support Client
+
+| Feature | Description | Status |
+|---------|-------------|--------|
+| **Chatbot Ollama** | IA locale pour support 24/7 | ✅ Spec |
+| **Support Humain** | Appel avec agent si chatbot échoue | ✅ Spec |
+| **WhatsApp Support** | Support via WhatsApp | ✅ Spec |
+| **Multilingue** | Français, Wolof, Anglais | ✅ Spec |
+
+### 💰 Paiements & Revenue
+
+| Feature | Description | Status |
+|---------|-------------|--------|
+| **Split Payment** | Diviser note entre plusieurs personnes | ✅ Spec |
+| **Credits/Wallet** | Crédit prepaid via Mobile Money | ✅ Spec |
+| **Subscription Pass** | Abonnement mensuel | ✅ Spec |
+
+---
+
+## 📚 Documentation
+
+| Document | Description |
+|----------|-------------|
+| [FEATURES.md](./docs/FEATURES.md) | Index des features |
+| [OTP Verification](./docs/features/otp-verification.md) | Spec technique OTP |
+| [SOS Emergency](./docs/features/sos-police-emergency.md) | Spec technique SOS |
+| [Support System](./docs/features/support-chatbot-human.md) | Spec support 2 niveaux |
+| [Uber/Bolt Analysis](./docs/features/analysis-uber-bolt.md) | Analyse comparative |
+
+---
+
+## 🚀 Roadmap
+
+- **V0 (M+3)** : MVP Dakar - VTC + Livraison P2P + Sécurité (OTP, SOS)
+- **V1 (M+6)** : Covoiturage + Subscription + Support IA
+- **V2 (M+12)** : Multi-villes UEMOA
+
+---
+
+## 🤝 Contribuer
+
+1. Fork le projet
+2. Créer une branche feature
+3. Soumettre une PR
+
+---
+
+*Dernière mise à jour: 2026-03-06*
